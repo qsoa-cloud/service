@@ -42,15 +42,16 @@ func (s *qHttp) Serve(l net.Listener, wg *sync.WaitGroup) {
 	sigC := make(chan os.Signal, 1)
 	signal.Notify(sigC, os.Interrupt)
 	go func() {
+		defer wg.Done()
+		defer signal.Stop(sigC)
 		<-sigC
-		ctx, _ := context.WithTimeout(context.Background(), time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
 		_ = srv.Shutdown(ctx)
-
-		wg.Done()
 	}()
 
 	// Run server
-	if err := srv.Serve(l); err != nil {
+	if err := srv.Serve(l); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("Cannot serve HTTP server: %v", err)
 	}
 }

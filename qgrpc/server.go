@@ -51,14 +51,14 @@ func (s *qGRpc) Serve(l net.Listener, wg *sync.WaitGroup) {
 	signal.Notify(sigC, os.Interrupt)
 
 	go func() {
+		defer wg.Done()
+		defer signal.Stop(sigC)
 		<-sigC
 		s.server.GracefulStop()
-
-		wg.Done()
 	}()
 
 	go func() {
-		if err := s.server.Serve(l); err != nil {
+		if err := s.server.Serve(l); err != nil && err != grpc.ErrServerStopped {
 			log.Fatalf("Cannot serve gRPC server: %v", err)
 		}
 	}()

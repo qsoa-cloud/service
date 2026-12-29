@@ -25,7 +25,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Cannot dial grpc: %v", err)
 	}
-	defer conn.Close()
+	service.RegisterCloser(conn)
 
 	grpcClient := pb.NewTestClient(conn)
 
@@ -34,7 +34,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Cannot open mysql database: %v", err)
 	}
-	defer db.Close()
+	service.RegisterCloser(db)
 
 	// Read file from DFS
 	fs, err := qdfs.GetFs("example")

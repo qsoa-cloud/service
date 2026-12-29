@@ -40,7 +40,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Cannot dial grpc: %v", err)
 	}
-	defer conn.Close()
+	service.RegisterCloser(conn)
 
 	grpcClient := pb.NewTestClient(conn)
 
@@ -49,7 +49,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Cannot open mysql database: %v", err)
 	}
-	defer db.Close()
+	service.RegisterCloser(db)
 
 	// Provide HTTP service
 	qhttp.Handle("/", http.New(grpcClient, db))
@@ -62,6 +62,14 @@ func main() {
 }
 
 ```
+
+## Graceful shutdown
+
+Use `service.RegisterCloser` for resources shared by services, such as database
+pools and gRPC connections. Register each `io.Closer` once, in place of a
+deferred `Close`. After all services signal completion, `service.Run` closes
+the resources in reverse registration order before returning. A close error
+is logged and the remaining resources are still closed.
 
 ## MySQL proxy
 With `-q_mysql_sock` (runner passes `unix:///qcloud/mysql_proxy.sock`), `qmysql` connects through runner's MySQL proxy without a password; without it, `qmysql` keeps using `-q_mysql_addr` and `GetDsn`. `qmysql` traces every SQL call.

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -40,6 +41,9 @@ var (
 	services        = map[string]Service{}
 	servicesAddr    = map[string]*string{}
 	nextDefaultPort = 8080
+
+	closersMu sync.Mutex
+	closers   []io.Closer
 )
 
 func RegisterService(service Service) {
@@ -61,6 +65,32 @@ func RegisterClientService(service Service) {
 	}
 
 	services[name] = service
+}
+
+// RegisterCloser registers a resource for graceful shutdown. Run closes
+// resources in reverse registration order after all services have stopped.
+// A nil closer is ignored.
+func RegisterCloser(c io.Closer) {
+	if c == nil {
+		return
+	}
+	closersMu.Lock()
+	closers = append(closers, c)
+	closersMu.Unlock()
+}
+
+func closeResources() {
+	// Detach the list before calling application code.
+	closersMu.Lock()
+	pending := closers
+	closers = nil
+	closersMu.Unlock()
+
+	for i := len(pending) - 1; i >= 0; i-- {
+		if err := pending[i].Close(); err != nil {
+			log.Printf("Cannot close %T: %v", pending[i], err)
+		}
+	}
 }
 
 func Run() {
@@ -93,7 +123,7 @@ func Run() {
 		defer l.Close()
 
 		go func() {
-			if err := http.Serve(l, promhttp.Handler()); err != nil {
+			if err := http.Serve(l, promhttp.Handler()); err != nil && !errors.Is(err, net.ErrClosed) {
 				log.Fatalf("Cannot serv metrics server: %v", err)
 			}
 		}()
@@ -120,6 +150,7 @@ func Run() {
 	}
 
 	wg.Wait()
+	closeResources()
 }
 
 func GetProject() string {
